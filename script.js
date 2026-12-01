@@ -852,6 +852,8 @@ const pages = {
         lat: coords ? coords.lat : null, lng: coords ? coords.lng : null
       });
       localStorage.setItem("hj_reports", JSON.stringify(reports));
+            fetch("https://script.google.com/macros/s/AKfycbzdXsZhB5Va4ZH3kvcDxW_-uuh7pv8oda_wBFAc2w3fv6r1p3dhXPm8t2IqxOuOqPzQ/exec", { method: "POST", mode: "no-cors",
+        body: JSON.stringify({ ...reports[reports.length - 1], secret: "HeatJumper" }) }).catch(() => {});
       form.reset(); coords = null; $("#coords").textContent = "";
       msg.textContent = "Thank you! Your report, phone number and location were sent to the city government.";
     });
