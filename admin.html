@@ -17,7 +17,7 @@
 </main>
 <script src="script.js"></script>
 <script>
-/* Admin logic (front-end demo only: real sites need a server login) */
+
 const ok=m=>$("#ok").textContent=m;
 $("#lf").onsubmit=e=>{e.preventDefault();if($("#pw").value==="admin123"){$("#login").hidden=true;$("#dash").hidden=false;showReports()}else alert("Wrong password")};
 const cs=get("cities");$("#city").innerHTML=cs.map((c,i)=>`<option value="${i}">${c.name}</option>`).join("");
@@ -28,7 +28,6 @@ $("#f-st").onsubmit=e=>{e.preventDefault();const s=get("stations"),d=fd(e);s.pus
 $("#f-act").onsubmit=e=>{e.preventDefault();const a=get("acts");a.push(fd(e));set("acts",a);e.target.reset();ok("Activity posted.")};
 $("#f-con").onsubmit=e=>{e.preventDefault();set("contact",fd(e));ok("Contact updated.")};
 
-/* Reports table: phone numbers are tap-to-call, locations open in Google Maps */
 function showReports(){
   const list=JSON.parse(localStorage.getItem("hj_reports")||"[]").slice().reverse();
   if(!list.length){$("#reports").innerHTML="<p>No reports yet.</p>";return}
