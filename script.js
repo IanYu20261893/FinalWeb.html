@@ -1,38 +1,21 @@
-/* ==========================================================================
-   HeatJumper – script.js
-   Course: HUMCOM1 | Area covered: the whole world
-   Sections:
-     1. Settings            5. Map helpers (world map, place names)
-     2. Sample data         6. Live world temperatures
-     3. Storage helpers     7. Shared page pieces
-     4. Small helpers       8. Search box
-                            9. Page controllers (one per page)
-   ========================================================================== */
-
-
-/* ---------- 1. SETTINGS ---------- */
-const WORLD_CENTER = [20, 0];                       // the map opens showing the whole world
+const WORLD_CENTER = [20, 0];
 const WORLD_BOUNDS = [[-85, -180], [85, 180]];
 const COUNTRIES_URLS = [
   "https://cdn.jsdelivr.net/gh/johan/world.geo.json@master/countries.geo.json",
   "https://raw.githubusercontent.com/johan/world.geo.json/master/countries.geo.json"
 ];
-const EVERY_MINUTE = 60000;                         // milliseconds
-const WORLD_REFRESH = 1800000;                      // 30 minutes (keeps us inside the free weather limit)
-const NEWS_REFRESH = 300000;                        // 5 minutes
+const EVERY_MINUTE = 60000;
+const WORLD_REFRESH = 1800000;
+const NEWS_REFRESH = 300000;
 
 const COLORS = {
-  green:  "#2f6a17",   // caution
-  yellow: "#ffe15a",   // extreme caution
-  orange: "#ff7a0e",   // danger
-  blue:   "#1e88e5",   // cooling station
-  tree:   "#7cc242"    // tree-planting spot
+  green:  "#2f6a17",
+  yellow: "#ffe15a",
+  orange: "#ff7a0e",
+  blue:   "#1e88e5",
+  tree:   "#7cc242"
 };
 
-
-/* ---------- 2. SAMPLE DATA ----------
-   San Fernando City, La Union is our home area. The admin dashboard can add or change
-   data; it is saved in the browser. */
 const DEFAULTS = {
   cities: [
     { name: "Poblacion (City Center)", lat: 16.6145, lng: 120.3158, temp: 35 },
@@ -59,8 +42,6 @@ const DEFAULTS = {
   contact: { office: "City Disaster Risk Reduction and Management Office", phone: "(02) 0000-0000", email: "cdrrmo@yourcity.gov.ph" }
 };
 
-
-/* ---------- 3. STORAGE HELPERS ---------- */
 function get(key) {
   try {
     return JSON.parse(localStorage.getItem("hj3_" + key)) || DEFAULTS[key];
@@ -73,27 +54,19 @@ function set(key, value) {
   localStorage.setItem("hj3_" + key, JSON.stringify(value));
 }
 
-
-/* ---------- 4. SMALL HELPERS ---------- */
 const $ = (selector) => document.querySelector(selector);
 
-// Makes text safe before putting it inside HTML
 function esc(text) {
   const map = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
   return String(text).replace(/[&<>"]/g, (c) => map[c]);
 }
 
-// Temperature -> [css class, label, color]
 function level(temp) {
   if (temp >= 42) return ["danger",  "Danger",          COLORS.orange];
   if (temp >= 33) return ["extreme", "Extreme caution", COLORS.yellow];
   return                 ["caution", "Caution",         COLORS.green];
 }
 
-
-/* ---------- 5. MAP HELPERS ---------- */
-
-// Free map pictures. If one provider refuses (403 / key needed), the next is tried.
 const BASE_MAPS = [
   ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
     { maxZoom: 19, noWrap: true, attribution: "Tiles © Esri" }],
@@ -103,7 +76,6 @@ const BASE_MAPS = [
     { maxZoom: 19, noWrap: true, attribution: "© OpenStreetMap contributors" }]
 ];
 
-// Small message drawn on top of the map (used when pictures cannot load)
 function mapNotice(map, text) {
   const box = map.getContainer();
   let note = box.querySelector(".map-notice");
@@ -112,7 +84,6 @@ function mapNotice(map, text) {
   note.textContent = text;
 }
 
-// Tries each map provider. Moves to the next one after 2 failed tiles or 8 seconds without a tile.
 function addBaseMap(map, index = 0) {
   const layer = L.tileLayer(BASE_MAPS[index][0], BASE_MAPS[index][1]).addTo(map);
   let loaded = false, errors = 0, moved = false;
@@ -128,7 +99,6 @@ function addBaseMap(map, index = 0) {
   setTimeout(next, 8000);
 }
 
-// A world map. Zoom in and street and place names appear.
 function createMap() {
   const map = L.map("map", {
     center: WORLD_CENTER, zoom: 2,
@@ -136,14 +106,13 @@ function createMap() {
     maxBounds: WORLD_BOUNDS, maxBoundsViscosity: 1
   });
   addBaseMap(map);
-  // A map that was drawn before the page finished laying out stays blank or grey: re-measure it.
+
   setTimeout(() => map.invalidateSize(), 250);
   window.addEventListener("load", () => map.invalidateSize());
   if (window.ResizeObserver) new ResizeObserver(() => map.invalidateSize()).observe(map.getContainer());
   return map;
 }
 
-// The Leaflet map library normally loads from the page. If that CDN is blocked, try two others.
 const LEAFLET_SOURCES = [
   ["https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js", "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css"],
   ["https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js",      "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"],
@@ -170,7 +139,7 @@ function leafletCssWorks() {
 async function ensureLeaflet() {
   for (const [js] of LEAFLET_SOURCES) {
     if (window.L) break;
-    try { await loadScript(js); } catch (error) { /* try the next one */ }
+    try { await loadScript(js); } catch (error) {  }
   }
   if (!window.L) return false;
   for (const [, css] of LEAFLET_SOURCES) {
@@ -180,7 +149,6 @@ async function ensureLeaflet() {
   return true;
 }
 
-// Free OpenStreetMap data servers (Overpass). If one is busy, the next one is tried.
 const OVERPASS_SERVERS = [
   "https://overpass-api.de/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
@@ -192,13 +160,11 @@ async function overpass(query) {
     try {
       const response = await fetch(server + "?data=" + encodeURIComponent(query));
       return (await response.json()).elements;
-    } catch (error) { /* try the next server */ }
+    } catch (error) {  }
   }
   throw new Error("All servers busy");
 }
 
-// Click anywhere on the map -> a popup tells the exact place (name from OpenStreetMap).
-// moreInfo(latlng) can add extra lines (it may be async), such as the heat level of that spot.
 function identifyPlaces(map, moreInfo) {
   map.on("click", async (event) => {
     const popup = L.popup().setLatLng(event.latlng).setContent("Finding this place…").openOn(map);
@@ -218,16 +184,10 @@ function identifyPlaces(map, moreInfo) {
   });
 }
 
-
-/* ---------- 6. LIVE WORLD TEMPERATURES ----------
-   Open-Meteo is free and needs no key. The last result is saved, so the site still
-   shows something when there is no internet. */
-
-// Country borders (GeoJSON) -> list of countries with a center point
 async function loadCountries() {
   let geo = null;
   for (const url of COUNTRIES_URLS) {
-    try { geo = await (await fetch(url)).json(); break; } catch (error) { /* try the next source */ }
+    try { geo = await (await fetch(url)).json(); break; } catch (error) {  }
   }
   if (!geo) throw new Error("No country borders");
   const countries = geo.features.map((feature) => {
@@ -237,7 +197,6 @@ async function loadCountries() {
   return { geo, countries };
 }
 
-// One request per 50 countries -> { countryId: temperature }
 async function worldTemps(countries) {
   const temps = {};
   const groups = [];
@@ -257,19 +216,16 @@ async function worldTemps(countries) {
   return temps;
 }
 
-// Last saved world temperatures (used when offline)
 function savedWorld() {
   try { return JSON.parse(localStorage.getItem("hj_world")); } catch (error) { return null; }
 }
 
-// Exact temperature at one spot (used when you click the map)
 async function pointTemp(lat, lng) {
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=apparent_temperature`;
   const data = await (await fetch(url)).json();
   return Math.round(data.current.apparent_temperature);
 }
 
-// The 9 hottest countries, ready for the temperature board
 function hottest(countries, temps) {
   return countries
     .filter((c) => temps[c.id] !== undefined)
@@ -278,8 +234,6 @@ function hottest(countries, temps) {
     .slice(0, 9);
 }
 
-
-/* ---------- 7. SHARED PAGE PIECES ---------- */
 function contactBox() {
   const c = get("contact");
   return `<div class="emergency">
@@ -301,21 +255,13 @@ function stationTile(place) {
   return `<div class="tile"><h3>${esc(place.name)}</h3><p>${esc(place.note)}</p></div>`;
 }
 
-
-/* ---------- 8. SEARCH BOX ----------
-   The search bar is separate from the pages bar. It searches the text of EVERY page (read from the pages
-   themselves), the text on the page you are looking at, and the saved data (cities, stations, news,
-   activities). Typing any word suggests matches; clicking one opens that page and highlights the
-   matching text.
-   Small spelling mistakes still match. */
 const SEARCH_PAGES = [
-  ["Home", "home.html"], ["Heat Map", "heatmap.html"], ["Cooling Station", "cooling.html"],
+  ["Home", "index.html"], ["Heat Map", "heatmap.html"], ["Cooling Station", "cooling.html"],
   ["Information", "information.html"], ["Action", "action.html"]
 ];
 const TEXT_BLOCKS = "main h2, main h3, main h4, main p, main li, main label, main option, main td, main .tile, main .card, main .news";
-let pageTexts = null;          // text collected from the pages (loaded once)
+let pageTexts = null;
 
-// True when one word is the other with one letter added, removed or changed (spelling mistakes)
 function nearlySame(a, b) {
   if (Math.abs(a.length - b.length) > 1) return false;
   let i = 0, j = 0, diff = 0;
@@ -327,25 +273,22 @@ function nearlySame(a, b) {
   return diff + (a.length - i) + (b.length - j) <= 1;
 }
 
-// Every searched word must appear in the text (or nearly appear)
 function matches(text, words) {
   const low = text.toLowerCase();
   const tokens = low.split(/[^a-z0-9°]+/).filter(Boolean);
   return words.every((w) => low.includes(w) || (w.length >= 4 && tokens.some((t) => nearlySame(t, w))));
 }
 
-// The visible text blocks of one page (a document)
 function blocksOf(doc, title, url) {
   const out = [];
   doc.querySelectorAll(TEXT_BLOCKS).forEach((el) => {
-    if (el.closest(".tile, .card, .news") && !el.matches(".tile, .card, .news")) return;      // use the whole tile once
+    if (el.closest(".tile, .card, .news") && !el.matches(".tile, .card, .news")) return;
     const text = el.textContent.replace(/\s+/g, " ").trim();
     if (text.length > 2 && !/^Loading/i.test(text)) out.push({ title, url, text });
   });
   return out;
 }
 
-// Reads the text of every page. Falls back to search-data.js when pages cannot be fetched (e.g. opened as plain files).
 async function loadPageTexts() {
   if (pageTexts) return pageTexts;
   const found = [];
@@ -353,21 +296,19 @@ async function loadPageTexts() {
     try {
       const html = await (await fetch(url)).text();
       found.push(...blocksOf(new DOMParser().parseFromString(html, "text/html"), name, url));
-    } catch (error) { /* offline or opened as a file: use the saved copy below */ }
+    } catch (error) {  }
   }));
   if (!found.length && typeof SITE_TEXT !== "undefined") found.push(...SITE_TEXT);
   pageTexts = found;
   return pageTexts;
 }
 
-// Text that JavaScript added to the page you are on (hottest countries, news, activities ...)
 function liveTexts() {
-  const url = location.pathname.split("/").pop() || "home.html";
+  const url = location.pathname.split("/").pop() || "index.html";
   const entry = SEARCH_PAGES.find((p) => p[1] === url);
   return entry ? blocksOf(document, entry[0], url) : [];
 }
 
-// Saved data (can be changed by the admin)
 function dataTexts() {
   const items = [];
   get("cities").forEach((c)   => items.push({ title: "Heat Map", url: "heatmap.html", text: `${c.name} ${c.temp}°C ${level(+c.temp)[1]}` }));
@@ -382,7 +323,7 @@ function dataTexts() {
 function setupSearch() {
   const input = $("#q"), box = $("#results");
   if (!input) return;
-  input.addEventListener("focus", loadPageTexts);          // start reading the pages early
+  input.addEventListener("focus", loadPageTexts);
 
   const link = (x, words) => x.url.includes("#") ? x.url : `${x.url}?find=${encodeURIComponent(words.join(" "))}`;
   const row = (x, words) => `<li><a href="${esc(link(x, words))}"><small>${esc(x.title)}</small><br>${esc(x.text.length > 90 ? x.text.slice(0, 90) + "…" : x.text)}</a></li>`;
@@ -417,13 +358,12 @@ function setupSearch() {
   document.addEventListener("click", (e) => { if (!e.target.closest(".search")) box.hidden = true; });
 }
 
-// On the page we landed on: find the searched text, scroll to it and highlight it
 function highlightFound() {
   const query = new URLSearchParams(location.search).get("find");
   if (!query) return;
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   let tries = 0;
-  const timer = setInterval(() => {                      // some content is added by JavaScript, so we try a few times
+  const timer = setInterval(() => {
     tries++;
     const hit = [...document.querySelectorAll(TEXT_BLOCKS)].find((el) => {
       if (el.closest(".tile, .card, .news") && !el.matches(".tile, .card, .news")) return false;
@@ -434,34 +374,8 @@ function highlightFound() {
   }, 500);
 }
 
+const currentUser = () => { try { return JSON.parse(localStorage.getItem("hj_visitor")) || {}; } catch (e) { return {}; } };
 
-/* ---------- 8b. USER ACCOUNTS ----------
-   Front-end demo: accounts are saved in this browser. A real website would keep them on a server. */
-async function hashText(text) {
-  try {
-    const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-    return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
-  } catch (error) {
-    return text;     // very old browsers: store as typed (demo only)
-  }
-}
-const allUsers    = () => JSON.parse(localStorage.getItem("hj_users") || "[]");
-const currentUser = () => JSON.parse(localStorage.getItem("hj_session") || "null");
-const lastPhone   = () => localStorage.getItem("hj_last");      // the profile that was last used on this device
-
-// The top-bar button shows the user's name and logs out when clicked
-function setupAccountLink() {
-  const link = $("#loginlink"), user = currentUser();
-  if (!link || !user) return;
-  link.textContent = "👤 " + user.name.split(" ")[0] + " • Log out";
-  link.addEventListener("click", (event) => {
-    event.preventDefault();
-    localStorage.removeItem("hj_session");
-    location.href = "index.html";
-  });
-}
-
-// Asks the phone/computer for the current GPS location
 function getLocation(onSuccess, onFail) {
   if (!navigator.geolocation) { onFail(); return; }
   navigator.geolocation.getCurrentPosition(
@@ -471,8 +385,6 @@ function getLocation(onSuccess, onFail) {
   );
 }
 
-
-// ----- City confirmation (used at sign-up and on the Home page) -----
 function cityPickerHTML() {
   return `<label>Your city</label>
     <input class="cq" aria-label="Your city" placeholder="Type your city, e.g. San Fernando, La Union">
@@ -523,7 +435,7 @@ function setupCityPicker(root, onConfirm) {
         const data = await (await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=en&lat=${pos.lat}&lon=${pos.lng}`)).json();
         const a = data.address || {};
         name = [a.city || a.town || a.municipality || a.village, a.state || a.country].filter(Boolean).join(", ") || name;
-      } catch (error) { /* keep the default name */ }
+      } catch (error) {  }
       chosen.textContent = "";
       showChoices([{ name, lat: pos.lat, lng: pos.lng }]);
     }, () => { chosen.textContent = "Could not get your location. Type your city instead."; });
@@ -531,14 +443,11 @@ function setupCityPicker(root, onConfirm) {
 }
 
 function saveUserCity(city) {
-  const session = currentUser();
-  session.city = city;
-  localStorage.setItem("hj_session", JSON.stringify(session));
-  const users = allUsers(), account = users.find((u) => u.phone === session.phone);
-  if (account) { account.city = city; localStorage.setItem("hj_users", JSON.stringify(users)); }
+  const visitor = currentUser();
+  visitor.city = city;
+  localStorage.setItem("hj_visitor", JSON.stringify(visitor));
 }
 
-// "Your city" box on the Home page
 function renderCityBox() {
   const box = $("#citybox"), city = (currentUser() || {}).city;
   if (!box) return;
@@ -550,7 +459,6 @@ function renderCityBox() {
   setupCityPicker($("#citypicker"), (picked) => { saveUserCity(picked); renderCityBox(); });
 }
 
-// Drops a 📍 pin on the user's confirmed city and zooms there (Leaflet maps)
 async function pinCity(map, zoom) {
   const city = (currentUser() || {}).city;
   if (!city) return;
@@ -560,14 +468,11 @@ async function pinCity(map, zoom) {
   try {
     const t = await pointTemp(city.lat, city.lng);
     pin.setPopupContent(`<b>📍 Your city</b><br>${esc(city.name)}<br>${t}°C – ${level(t)[1]}`);
-  } catch (error) { /* offline: keep the simple popup */ }
+  } catch (error) {  }
 }
 
-
-/* ---------- 9. PAGE CONTROLLERS ---------- */
 const pages = {
 
-  /* HOME: the hottest countries right now */
   async home() {
     renderCityBox();
     $("#contact").innerHTML = contactBox();
@@ -591,13 +496,11 @@ const pages = {
     window.addEventListener("online", update);
   },
 
-  /* HEAT MAP: every country of the world is colored green / yellow / orange */
   async heatmap() {
     const map = createMap();
     const layer = L.layerGroup().addTo(map);
     let world = null, temps = {};
 
-    // Click anywhere: popup shows the exact place and the live temperature of that exact spot
     identifyPlaces(map, async (point) => {
       try {
         const t = await pointTemp(point.lat, point.lng);
@@ -619,7 +522,6 @@ const pages = {
         }
       }).addTo(layer);
 
-      // MARKINGS: dot + label on the 9 hottest countries
       const top = hottest(world.countries, temps);
       $("#cards").innerHTML = heatCards(top);
       top.forEach((c) => {
@@ -644,7 +546,6 @@ const pages = {
       draw();
     }
 
-    // DETAIL VIEW: when zoomed in, the visible area is split into a 6 x 6 grid and each square gets its own live temperature
     const grid = L.layerGroup().addTo(map);
     async function drawGrid() {
       const b = map.getBounds(), n = 6;
@@ -678,7 +579,7 @@ const pages = {
       }, 800);
     });
 
-    pinCity(map, 11);                       // zoom to the user's confirmed city
+    pinCity(map, 11);
 
     $("#live").textContent = "Loading the world map…";
     try {
@@ -692,12 +593,10 @@ const pages = {
     window.addEventListener("online", refresh);
   },
 
-  /* COOLING STATION: blue = safe place to stay, green = parks / places to plant trees.
-     Zoom into any city in the world and real places are loaded from OpenStreetMap. */
   cooling() {
     const map = createMap();
     const layer = L.layerGroup().addTo(map);
-    const own = get("stations");                          // places added by the admin
+    const own = get("stations");
     let timer = null;
 
     function addPlace(place, color, border, emoji, text) {
@@ -712,7 +611,6 @@ const pages = {
       $("#trees").innerHTML = trees.slice(0, 8).map((p) => `<div class="tile action"><h3>🌳 ${esc(p.name)}</h3><p>${esc(p.note || "Green space / place to plant trees")}</p></div>`).join("") || "<p>Zoom in to a city to see green spaces.</p>";
     }
 
-    // Loads real places inside the part of the world you are looking at
     async function loadNearby() {
       const status = $("#mapstatus");
       if (map.getZoom() < 12) { status.textContent = "Zoom in to a city (zoom 12 or closer) to load cooling places and green spaces around it."; return; }
@@ -754,31 +652,28 @@ const pages = {
       showLists(stay, trees);
     }
 
-    // Click anywhere: popup shows the exact place
     identifyPlaces(map, null);
 
     map.on("moveend", () => { clearTimeout(timer); timer = setTimeout(loadNearby, 700); });
     draw([]);
-    pinCity(map, 13);                       // zoom to the user's confirmed city (this also loads nearby places)
+    pinCity(map, 13);
     loadNearby();
     $("#contact").innerHTML = contactBox();
   },
 
-  /* INFORMATION: city announcements + live heat news */
   info() {
     $("#contact").innerHTML = contactBox();
     const announcements = get("news").map((n) =>
       `<article class="news"><h3>${esc(n.title)}</h3><small>City announcement • ${esc(n.date)}</small><p>${esc(n.body)}</p></article>`).join("");
     const GOOGLE_NEWS = "https://news.google.com/rss/search?q=heat+index+%22La+Union%22+OR+Ilocos+when:14d&hl=en-PH&gl=PH&ceid=PH:en";
 
-    // Source 1: rss2json (gives JSON). Source 2: a free proxy that returns the raw RSS, read with DOMParser.
     async function fetchHeadlines() {
       try {
         const data = await (await fetch("https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(GOOGLE_NEWS))).json();
         if (data.items && data.items.length) {
           return data.items.map((i) => ({ title: i.title, link: i.link, date: new Date(i.pubDate.replace(" ", "T") + "Z").toISOString() }));
         }
-      } catch (error) { /* try source 2 */ }
+      } catch (error) {  }
 
       const text = await (await fetch("https://api.allorigins.win/raw?url=" + encodeURIComponent(GOOGLE_NEWS))).text();
       const xml = new DOMParser().parseFromString(text, "text/xml");
@@ -800,10 +695,10 @@ const pages = {
       try {
         const headlines = await fetchHeadlines();
         if (!headlines.length) throw new Error("empty");
-        localStorage.setItem("hj_news_cache", JSON.stringify({ time: Date.now(), headlines }));   // saved for offline use
+        localStorage.setItem("hj_news_cache", JSON.stringify({ time: Date.now(), headlines }));
         showNews(headlines, "● LIVE – checked " + new Date().toLocaleTimeString());
       } catch (error) {
-        // Offline or source busy: show the last news that was saved on this device
+
         const cache = JSON.parse(localStorage.getItem("hj_news_cache") || "null");
         if (cache) showNews(cache.headlines, "Offline – showing news saved at " + new Date(cache.time).toLocaleString() + ". It updates automatically when the internet returns.");
         else showNews([], "No internet yet and no saved news. It will load automatically once you are online.");
@@ -812,22 +707,15 @@ const pages = {
 
     loadNews();
     setInterval(loadNews, NEWS_REFRESH);
-    window.addEventListener("online", loadNews);     // refresh right away when wifi comes back
+    window.addEventListener("online", loadNews);
   },
 
-  /* ACTION: activities + report a problem (login needed so the city can find you) */
   action() {
     $("#contact").innerHTML = contactBox();
     $("#acts").innerHTML = get("acts").map((a) =>
       `<div class="tile action"><h3>${esc(a.title)}</h3><p>${esc(a.body)}</p></div>`).join("");
 
-    const user = currentUser(), form = $("#report"), msg = $("#msg");
-    if (!user) {
-      form.hidden = true;
-      $("#loginnotice").innerHTML = `<p>Please log in first, so the city can call you and find where the problem is.</p><a class="btn orange" href="index.html">Log in / Sign up</a>`;
-      return;
-    }
-    $("#loginnotice").innerHTML = `<p>Reporting as <strong>${esc(user.name)}</strong> • 📞 ${esc(user.phone)}</p>`;
+    const form = $("#report"), msg = $("#msg");
 
     let coords = null;
     $("#locate").addEventListener("click", () => {
@@ -847,7 +735,7 @@ const pages = {
       const reports = JSON.parse(localStorage.getItem("hj_reports") || "[]");
       reports.push({
         id: Date.now(), time: new Date().toISOString(), status: "New",
-        name: user.name, phone: user.phone,
+        name: data.name, phone: data.phone,
         type: data.type, details: data.details, address: data.location,
         lat: coords ? coords.lat : null, lng: coords ? coords.lng : null
       });
@@ -857,85 +745,10 @@ const pages = {
       form.reset(); coords = null; $("#coords").textContent = "";
       msg.textContent = "Thank you! Your report, phone number and location were sent to the city government.";
     });
-  },
-
-  /* INDEX (main page): create your profile once, then just type your password */
-  index() {
-    const msg = $("#authmsg"), users = allUsers();
-    let city = null;
-
-    const show = (id, on) => { $(id).hidden = !on; };
-    $("#signup-city").innerHTML = cityPickerHTML();
-    setupCityPicker($("#signup-city"), (picked) => { city = picked; });
-
-    function startSession(account) {
-      localStorage.setItem("hj_last", account.phone);
-      localStorage.setItem("hj_session", JSON.stringify({ name: account.name, phone: account.phone, address: account.address, city: account.city || null }));
-      location.href = "home.html";
-    }
-
-    // First time on this device: only "Create your profile". Afterwards: only the password.
-    function showScreen() {
-      msg.textContent = "";
-      if (!users.length) {
-        $("#authintro").textContent = "Welcome! First create your profile. You only do this once – next time you open HeatJumper you just type your password.";
-        show("#signup", true); show("#welcomeback", false); show("#backlogin", false);
-        return;
-      }
-      $("#authintro").textContent = "Welcome back. Type your password to continue.";
-      show("#welcomeback", true); show("#signup", false);
-      const pick = $("#wbprofile");
-      pick.innerHTML = users.map((u) => `<option value="${esc(u.phone)}">${esc(u.name)}</option>`).join("");
-      const last = users.find((u) => u.phone === lastPhone()) || users[0];
-      pick.value = last.phone;
-      show("#wbpick", users.length > 1);                 // choose a profile only when several exist
-      const hello = () => { const u = users.find((x) => x.phone === pick.value); $("#wbname").textContent = "Welcome back, " + u.name.split(" ")[0] + "!"; };
-      pick.onchange = hello; hello();
-      $("#wpw").focus();
-    }
-
-    $("#newprofile").addEventListener("click", () => {
-      $("#authintro").textContent = "Create a new profile for this device.";
-      show("#welcomeback", false); show("#signup", true); show("#backlogin", true); msg.textContent = "";
-    });
-    $("#backlogin").addEventListener("click", showScreen);
-
-    $("#signup").addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const d = Object.fromEntries(new FormData(event.target));
-      if (!/^[0-9+\s-]{7,16}$/.test(d.phone)) { msg.textContent = "Please enter a valid phone number."; return; }
-      if (users.some((u) => u.phone === d.phone)) { msg.textContent = "That phone number already has a profile. Tap “I already have a profile – log in”."; return; }
-      if (!city) { msg.textContent = "Please find your city and tap “Confirm this city”."; return; }
-      const account = { name: d.name, phone: d.phone, address: d.address, city, password: await hashText(d.password) };
-      users.push(account);
-      localStorage.setItem("hj_users", JSON.stringify(users));
-      startSession(account);
-    });
-
-    $("#welcomeback").addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const typed = await hashText($("#wpw").value);
-      const found = users.find((u) => u.phone === $("#wbprofile").value && u.password === typed);
-      if (!found) { msg.textContent = "Wrong password. Please try again."; $("#wpw").select(); return; }
-      startSession(found);
-    });
-
-    showScreen();
   }
 };
 
-/* START: only logged-in users with a confirmed city may open the site pages */
-function gate() {
-  const user = currentUser(), page = document.body.dataset.page;
-  if (!user && page !== "index" && page !== "admin") { location.replace("index.html"); return true; }
-  if (user && page === "index")                       { location.replace("home.html");  return true; }
-  if (user && !user.city && page !== "home" && page !== "admin") { location.replace("home.html"); return true; }
-  return false;
-}
-
 async function start() {
-  if (gate()) return;
-  setupAccountLink();
   setupSearch();
   highlightFound();
   const currentPage = document.body.dataset.page;
